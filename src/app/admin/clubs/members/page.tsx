@@ -5,15 +5,17 @@ import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { getAllClubMembers } from '@/lib/clubs/actions'
 import { AllMembersSearch } from '@/components/clubs/AllMembersSearch'
+import { parseRoleFilters } from '@/lib/clubs/roleFilter'
 
 const PAGE_SIZE = 50
 
 interface Props {
-  searchParams: Promise<{ q?: string; page?: string }>
+  searchParams: Promise<{ q?: string; page?: string; roles?: string }>
 }
 
 export default async function AllMembersPage({ searchParams }: Props) {
-  const { q, page: pageParam } = await searchParams
+  const { q, page: pageParam, roles: rolesParam } = await searchParams
+  const roles = parseRoleFilters(rolesParam)
   const page = Math.max(1, parseInt(pageParam ?? '1') || 1)
 
   const supabase = await createClient()
@@ -28,7 +30,7 @@ export default async function AllMembersPage({ searchParams }: Props) {
 
   if (!hasMinimumRole(profile?.role, 'MANAGER')) redirect('/admin')
 
-  const { data: members, total } = await getAllClubMembers(page, PAGE_SIZE, q ?? '')
+  const { data: members, total } = await getAllClubMembers(page, PAGE_SIZE, q ?? '', roles)
 
   return (
     <div className="space-y-6">
@@ -55,6 +57,7 @@ export default async function AllMembersPage({ searchParams }: Props) {
         page={page}
         pageSize={PAGE_SIZE}
         initialQuery={q ?? ''}
+        initialRoles={roles}
       />
     </div>
   )

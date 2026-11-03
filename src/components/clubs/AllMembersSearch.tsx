@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Search, ChevronRight, ChevronLeft, ChevronRight as ChevronRightIcon } from 'lucide-react'
 import { Badge } from '@/components/common/Badge'
-import type { MemberWithClub, ClubMemberRole, GenderType } from '@/lib/clubs/types'
+import type { MemberWithClub, ClubMemberRole, GenderType, MemberRoleFilter } from '@/lib/clubs/types'
+import { ROLE_FILTER_OPTIONS, OFFICER_PRESET, buildMembersUrl } from '@/lib/clubs/roleFilter'
 import type { BadgeVariant } from '@/components/common/Badge'
 
 const ROLE_BADGE: Record<ClubMemberRole, { label: string; variant: BadgeVariant }> = {
@@ -25,31 +26,43 @@ interface Props {
   page: number
   pageSize: number
   initialQuery?: string
+  initialRoles?: MemberRoleFilter[]
 }
 
-export function AllMembersSearch({ members, total, page, pageSize, initialQuery = '' }: Props) {
+const CHIP_BASE = 'px-3 py-1.5 rounded-full text-sm font-medium border transition-colors'
+const CHIP_ON = 'bg-(--accent-color) text-white border-(--accent-color)'
+const CHIP_OFF = 'border-(--border-color) text-(--text-secondary) hover:bg-(--bg-card)'
+
+export function AllMembersSearch({ members, total, page, pageSize, initialQuery = '', initialRoles = [] }: Props) {
   const router = useRouter()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 디바운스 대기 중 칩을 눌러도 입력 중인 검색어를 잃지 않도록 최신 값 보관
+  const queryRef = useRef(initialQuery)
   const totalPages = Math.ceil(total / pageSize)
+  const roleSet = new Set(initialRoles)
+  const isOfficerPreset = OFFICER_PRESET.every((r) => roleSet.has(r))
+  const isFiltered = initialQuery.trim() !== '' || initialRoles.length > 0
 
   // 검색어 변경 → page=1로 리셋하여 URL 업데이트 (서버 re-render)
   const handleQueryChange = useCallback((value: string) => {
+    queryRef.current = value
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
-      const params = new URLSearchParams()
-      if (value.trim()) params.set('q', value.trim())
-      // 검색 변경 시 첫 페이지로
-      const qs = params.toString()
-      router.replace(`/admin/clubs/members${qs ? `?${qs}` : ''}`)
+      router.replace(buildMembersUrl({ q: value, roles: initialRoles }))
     }, 300)
-  }, [router])
+  }, [router, initialRoles])
 
-  const buildPageUrl = (p: number) => {
-    const params = new URLSearchParams()
-    if (initialQuery.trim()) params.set('q', initialQuery.trim())
-    params.set('page', String(p))
-    return `/admin/clubs/members?${params.toString()}`
+  // 직책 필터 변경 → 즉시 반영, 첫 페이지로
+  const applyRoles = (roles: readonly MemberRoleFilter[]) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    router.replace(buildMembersUrl({ q: queryRef.current, roles }))
   }
+
+  const toggleRole = (role: MemberRoleFilter) => {
+    applyRoles(OFFICER_PRESET.filter((r) => (r === role ? !roleSet.has(r) : roleSet.has(r))))
+  }
+
+  const buildPageUrl = (p: number) => buildMembersUrl({ q: initialQuery, roles: initialRoles, page: p })
 
   return (
     <div className="space-y-4">
@@ -66,10 +79,47 @@ export function AllMembersSearch({ members, total, page, pageSize, initialQuery 
         />
       </div>
 
+      {/* 직책 필터 — 다중 선택 */}
+      <div role="group" aria-label="직책 필터" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={initialRoles.length === 0}
+          onClick={() => applyRoles([])}
+          className={`${CHIP_BASE} ${initialRoles.length === 0 ? CHIP_ON : CHIP_OFF}`}
+        >
+          전체
+        </button>
+        <button
+          type="button"
+          aria-pressed={isOfficerPreset}
+          onClick={() => applyRoles(isOfficerPreset ? [] : OFFICER_PRESET)}
+          className={`${CHIP_BASE} ${isOfficerPreset ? CHIP_ON : CHIP_OFF}`}
+        >
+          임원 전체
+        </button>
+        {ROLE_FILTER_OPTIONS.map((opt) => {
+          const on = roleSet.has(opt.value)
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleRole(opt.value)}
+              className={`${CHIP_BASE} ${on ? CHIP_ON : CHIP_OFF}`}
+            >
+              {opt.label}
+            </button>
+          )
+        })}
+      </div>
+      {roleSet.has('DELEGATE') && (
+        <p className="text-sm text-(--text-muted)">대의원을 지정하지 않은 클럽은 회장이 대의원으로 포함됩니다.</p>
+      )}
+
       {/* 결과 수 + 페이지 위치 */}
       <div className="flex items-center justify-between text-sm text-(--text-muted)">
         <span>
-          {initialQuery.trim()
+          {isFiltered
             ? `검색 결과 ${total.toLocaleString('ko-KR')}명`
             : `총 ${total.toLocaleString('ko-KR')}명`}
           {totalPages > 1 && ` · ${page} / ${totalPages} 페이지`}
@@ -81,7 +131,7 @@ export function AllMembersSearch({ members, total, page, pageSize, initialQuery 
       {members.length === 0 ? (
         <div className="glass-card rounded-xl p-8 text-center">
           <p className="text-(--text-muted)">
-            {initialQuery.trim() ? '검색 결과가 없습니다.' : '회원이 없습니다.'}
+            {isFiltered ? '검색 결과가 없습니다.' : '회원이 없습니다.'}
           </p>
         </div>
       ) : (
@@ -98,7 +148,11 @@ export function AllMembersSearch({ members, total, page, pageSize, initialQuery 
                   <Badge variant={ROLE_BADGE[member.role].variant}>
                     {ROLE_BADGE[member.role].label}
                   </Badge>
-                  <span className={`text-xs ${member.is_registered ? 'text-(--accent-color)' : 'text-(--text-muted)'}`}>
+                  {member.delegate_kind === 'EXPLICIT' && <Badge variant="orange">대의원</Badge>}
+                  {member.delegate_kind === 'OWNER_FALLBACK' && (
+                    <Badge variant="secondary">대의원(회장 겸직)</Badge>
+                  )}
+                  <span className={`text-sm ${member.is_registered ? 'text-(--accent-color)' : 'text-(--text-muted)'}`}>
                     {member.is_registered ? '가입회원' : '비가입회원'}
                   </span>
                 </div>

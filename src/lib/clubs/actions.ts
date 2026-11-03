@@ -25,7 +25,9 @@ import type {
   UnregisteredMemberInput,
   ClubMemberRole,
   MemberWithClub,
+  MemberRoleFilter,
 } from './types'
+import { getDelegateKind } from './delegate'
 
 // ============================================================================
 // 검증 헬퍼
@@ -1239,6 +1241,45 @@ export async function updateMemberRole(
   return {}
 }
 
+/** 대의원 지정/해제 (클럽 회장·총무 또는 시스템 관리자) */
+export async function setMemberDelegate(
+  memberId: string,
+  isDelegate: boolean
+): Promise<{ error?: string }> {
+  const idError = validateId(memberId, '회원 ID')
+  if (idError) return { error: idError }
+  if (typeof isDelegate !== 'boolean') return { error: '잘못된 요청입니다.' }
+
+  const admin = createAdminClient()
+
+  const { data: member } = await admin
+    .from('club_members')
+    .select('id, club_id, status')
+    .eq('id', memberId)
+    .single()
+
+  if (!member) return { error: '회원을 찾을 수 없습니다.' }
+  if (member.status !== 'ACTIVE') return { error: '활성 회원만 대의원으로 지정할 수 있습니다.' }
+
+  const { error: authError, clubRole } = await checkClubOwnerAuth(member.club_id)
+  if (authError) return { error: authError }
+
+  // checkClubOwnerAuth는 경기이사도 통과시키므로 회장/총무로 한정 (시스템 관리자는 clubRole=OWNER로 반환됨)
+  if (!clubRole || !['OWNER', 'ADMIN'].includes(clubRole)) {
+    return { error: '회장 또는 총무만 대의원을 지정할 수 있습니다.' }
+  }
+
+  const { error } = await admin
+    .from('club_members')
+    .update({ is_delegate: isDelegate, updated_at: new Date().toISOString() })
+    .eq('id', memberId)
+
+  if (error) return { error: '대의원 변경에 실패했습니다.' }
+
+  revalidatePath(`/admin/clubs/${member.club_id}`)
+  return {}
+}
+
 /** 회원 정보 수정 (owner/admin/match_director) */
 export async function updateMemberInfo(
   memberId: string,
@@ -2118,10 +2159,34 @@ export async function getClubsWithMyRoles(
  * - ADMIN 이상: 전체 클럽 회원
  * - MANAGER: 자신이 OWNER/ADMIN/MATCH_DIRECTOR인 클럽의 회원만
  */
+const CLUB_ROLES: readonly ClubMemberRole[] = ['OWNER', 'ADMIN', 'VICE_PRESIDENT', 'ADVISOR', 'MATCH_DIRECTOR', 'MEMBER']
+
+/**
+ * 직책 필터 → PostgREST or 표현식
+ * - 대의원: 명시 지정(ACTIVE) 또는 지정자 없는 클럽의 회장
+ * - 화이트리스트 밖 값은 무시 (URL 파라미터에서 오므로)
+ */
+function buildRoleFilterExpr(filters: MemberRoleFilter[], clubsWithExplicit: ReadonlySet<string>): string | null {
+  const roles = filters.filter((f): f is ClubMemberRole => CLUB_ROLES.includes(f as ClubMemberRole))
+  const conds: string[] = []
+  if (roles.length > 0) conds.push(`role.in.(${roles.join(',')})`)
+  if (filters.includes('DELEGATE')) {
+    conds.push('and(is_delegate.eq.true,status.eq.ACTIVE)')
+    const excluded = [...clubsWithExplicit]
+    conds.push(
+      excluded.length > 0
+        ? `and(role.eq.OWNER,status.eq.ACTIVE,club_id.not.in.(${excluded.join(',')}))`
+        : 'and(role.eq.OWNER,status.eq.ACTIVE)',
+    )
+  }
+  return conds.length > 0 ? conds.join(',') : null
+}
+
 export async function getAllClubMembers(
   page = 1,
   pageSize = 50,
   searchQuery = '',
+  roleFilters: MemberRoleFilter[] = [],
 ): Promise<{
   data: MemberWithClub[]
   total: number
@@ -2148,6 +2213,17 @@ export async function getAllClubMembers(
     if (clubIds.length === 0) return { data: [], total: 0 }
   }
 
+  // 대의원 지정자가 있는 클럽 — 회장 겸직 판정과 필터에 공통 사용
+  let explicitQuery = admin
+    .from('club_members')
+    .select('club_id')
+    .eq('is_delegate', true)
+    .eq('status', 'ACTIVE')
+  if (clubIds !== null) explicitQuery = explicitQuery.in('club_id', clubIds)
+  const { data: explicitRows, error: explicitError } = await explicitQuery
+  if (explicitError) return { data: [], total: 0, error: '회원 목록 조회에 실패했습니다.' }
+  const clubsWithExplicit = new Set((explicitRows ?? []).map((r) => r.club_id as string))
+
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
@@ -2163,8 +2239,13 @@ export async function getAllClubMembers(
     query = query.in('club_id', clubIds)
   }
 
-  if (searchQuery.trim()) {
-    const q = searchQuery.trim()
+  // 직책 필터: 선택된 직책 OR 대의원 (여러 .or()는 PostgREST에서 AND로 결합됨)
+  const roleExpr = buildRoleFilterExpr(roleFilters, clubsWithExplicit)
+  if (roleExpr) query = query.or(roleExpr)
+
+  // PostgREST 필터 구문 문자(, ( ) 등)는 검색어에서 제거
+  const q = searchQuery.replace(/[,()*\\]/g, '').trim()
+  if (q) {
     query = query.or(`name.ilike.%${q}%,phone.ilike.%${q}%`)
   }
 
@@ -2175,6 +2256,7 @@ export async function getAllClubMembers(
   const result: MemberWithClub[] = (data ?? []).map((row) => ({
     ...(row as unknown as ClubMember),
     club_name: (row.clubs as { name: string } | null)?.name ?? '알 수 없는 클럽',
+    delegate_kind: getDelegateKind(row as unknown as ClubMember, clubsWithExplicit),
   }))
 
   return { data: result, total: count ?? 0 }

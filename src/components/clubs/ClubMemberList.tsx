@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useMemo } from 'react'
 import type { ClubMember, ClubMemberRole, UnregisteredMemberInput, GenderType } from '@/lib/clubs/types'
 import {
   addUnregisteredMember,
@@ -8,6 +8,7 @@ import {
   restoreMember,
   permanentlyDeleteMember,
   updateMemberRole,
+  setMemberDelegate,
   updateMemberInfo,
   respondJoinRequest,
   searchUsersForInvite,
@@ -32,6 +33,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import PhoneInput from '@/components/ui/PhoneInput'
 import { formatPhoneNumber, unformatPhoneNumber } from '@/lib/utils/phone'
 import { formatKoreanDate } from '@/lib/utils/formatDate'
+import { Switch } from '@/components/common/Switch'
+import { resolveDelegates } from '@/lib/clubs/delegate'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -274,6 +277,33 @@ export function ClubMemberList({ clubId, initialMembers, isSystemAdmin = false }
         setToast({ isOpen: true, message: `${member.name}님이 삭제되었습니다.`, type: 'success' })
       },
     })
+  }
+
+  // 실질 대의원 (명시 지정 or 지정자 없으면 회장 겸직)
+  const delegates = useMemo(() => resolveDelegates(members), [members])
+  // 대의원 토글 처리 중인 member ID — 중복 클릭 방지
+  const [delegateSavingId, setDelegateSavingId] = useState<string | null>(null)
+
+  // 대의원 지정/해제
+  const handleDelegateToggle = async (member: ClubMember, next: boolean) => {
+    setDelegateSavingId(member.id)
+    try {
+      const result = await setMemberDelegate(member.id, next)
+      if (result.error) {
+        setAlert({ isOpen: true, message: result.error, type: 'error' })
+        return
+      }
+      setMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, is_delegate: next } : m))
+      )
+      setToast({
+        isOpen: true,
+        message: next ? `${member.name}님을 대의원으로 지정했습니다.` : `${member.name}님의 대의원 지정을 해제했습니다.`,
+        type: 'success',
+      })
+    } finally {
+      setDelegateSavingId(null)
+    }
   }
 
   // 역할 변경
@@ -523,6 +553,10 @@ export function ClubMemberList({ clubId, initialMembers, isSystemAdmin = false }
                           <Badge variant={ROLE_BADGE[member.role].variant}>
                             {ROLE_BADGE[member.role].label}
                           </Badge>
+                          {delegates.get(member.id) === 'EXPLICIT' && <Badge variant="orange">대의원</Badge>}
+                          {delegates.get(member.id) === 'OWNER_FALLBACK' && (
+                            <Badge variant="secondary">대의원(회장 겸직)</Badge>
+                          )}
                           {member.status === 'INVITED' && <Badge variant="warning">초대됨</Badge>}
                           {member.status === 'REMOVED' && <Badge variant="danger">제거됨</Badge>}
                           {member.status === 'LEFT' && <Badge variant="secondary">탈퇴</Badge>}
@@ -582,6 +616,18 @@ export function ClubMemberList({ clubId, initialMembers, isSystemAdmin = false }
                         ) : (
                           /* 활성 회원: 역할 변경 + 제거 */
                           <div className="flex items-center justify-end gap-2">
+                            {member.status === 'ACTIVE' && (
+                              <label className="flex items-center gap-1.5 text-sm text-(--text-secondary) whitespace-nowrap">
+                                <span className="hidden md:inline">대의원</span>
+                                <Switch
+                                  checked={member.is_delegate}
+                                  onChange={(next) => handleDelegateToggle(member, next)}
+                                  disabled={delegateSavingId === member.id}
+                                  aria-busy={delegateSavingId === member.id}
+                                  aria-label={`${member.name} 대의원 지정`}
+                                />
+                              </label>
+                            )}
                             <Select value={member.role} onValueChange={(v) => handleRoleChange(member, v as ClubMemberRole)}>
                               <SelectTrigger
                                 size="sm"

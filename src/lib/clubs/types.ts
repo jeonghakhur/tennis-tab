@@ -46,6 +46,8 @@ export interface ClubMember {
   rating: number | null
   address: string | null
   role: ClubMemberRole
+  /** 대의원 명시 지정 (미지정 클럽은 회장 겸직 — resolveDelegates 참조) */
+  is_delegate: boolean
   status: ClubMemberStatus
   status_reason: string | null
   introduction: string | null
@@ -100,7 +102,12 @@ export interface UnregisteredMemberInput {
 /** 전체 회원 검색 결과 — ClubMember + 소속 클럽명 */
 export type MemberWithClub = ClubMember & {
   club_name: string
+  /** 대의원 판정 (명시 지정 / 회장 겸직 / 아님) — 서버에서 클럽 단위로 계산 */
+  delegate_kind: 'EXPLICIT' | 'OWNER_FALLBACK' | null
 }
+
+/** 전체 회원 검색 직책 필터 값 — 클럽 직책 + 대의원 */
+export type MemberRoleFilter = ClubMemberRole | 'DELEGATE'
 
 export interface ClubFilters {
   search?: string
