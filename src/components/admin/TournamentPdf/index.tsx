@@ -7,6 +7,8 @@ import {
   StyleSheet,
   Font,
 } from '@react-pdf/renderer'
+import type { PdfBlock } from '@/lib/regulations/html'
+import { formatRegulationDateShort } from '@/lib/regulations/format'
 
 // ────────────────────────────────────────────────────────────
 // 한국어 폰트 등록 — Route Handler(서버) 컨텍스트에서만 실행됨
@@ -53,6 +55,13 @@ export type PdfEntry = {
   matchType: string
 }
 
+/** 협회 공통 규정 1개 섹션 — body_html 을 htmlToPdfBlocks 로 평면화한 것 */
+export type PdfRegulation = {
+  title: string
+  effectiveFrom: string | null
+  blocks: PdfBlock[]
+}
+
 export type PdfTournament = {
   title: string
   startDate: string | null
@@ -71,6 +80,8 @@ export type PdfTournament = {
   bankAccount: string | null
   divisions: PdfDivision[]
   entries: PdfEntry[]
+  /** 협회 공통 규정 (regulations.show_on_tournament = true) — 참가자 명단 앞에 별도 페이지 */
+  regulations: PdfRegulation[]
 }
 
 // ────────────────────────────────────────────────────────────
@@ -213,6 +224,43 @@ const S = StyleSheet.create({
     fontSize: 8,
     color: '#999',
   },
+  // 공통 규정
+  regTitle: {
+    fontSize: 10.5,
+    fontWeight: 700,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  regEffective: {
+    fontSize: 8,
+    color: '#666',
+    marginBottom: 4,
+  },
+  regHeading: {
+    fontSize: 9,
+    fontWeight: 700,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  regParagraph: {
+    fontSize: 8.5,
+    lineHeight: 1.5,
+    marginBottom: 2,
+  },
+  regListRow: {
+    flexDirection: 'row',
+    marginBottom: 1.5,
+  },
+  regBullet: {
+    width: 10,
+    fontSize: 8.5,
+    lineHeight: 1.5,
+  },
+  regListText: {
+    flex: 1,
+    fontSize: 8.5,
+    lineHeight: 1.5,
+  },
   // 부서 구분 헤더 (참가자 목록 내)
   divisionHeader: {
     backgroundColor: '#e8f4e8',
@@ -311,6 +359,54 @@ function DivisionsSection({ divisions }: { divisions: PdfDivision[] }) {
           <Text style={[S.tableCell, { width: 75 }]}> </Text>
         </View>
       </View>
+    </View>
+  )
+}
+
+// ────────────────────────────────────────────────────────────
+// 하위 컴포넌트: 협회 공통 규정
+// ────────────────────────────────────────────────────────────
+
+const LIST_INDENT = 10
+const BULLETS_BY_DEPTH = ['•', '-', '·']
+
+function bulletMarker(block: Extract<PdfBlock, { type: 'list-item' }>): string {
+  if (block.ordered) return `${block.index}.`
+  return BULLETS_BY_DEPTH[Math.min(block.depth, BULLETS_BY_DEPTH.length - 1)]
+}
+
+function RegulationBlock({ block }: { block: PdfBlock }) {
+  if (block.type === 'heading') {
+    return <Text style={S.regHeading}>{block.text}</Text>
+  }
+  if (block.type === 'paragraph') {
+    return <Text style={S.regParagraph}>{block.text}</Text>
+  }
+  return (
+    <View style={[S.regListRow, { paddingLeft: block.depth * LIST_INDENT }]}>
+      <Text style={S.regBullet}>{bulletMarker(block)}</Text>
+      <Text style={S.regListText}>{block.text}</Text>
+    </View>
+  )
+}
+
+function RegulationsSection({ regulations }: { regulations: PdfRegulation[] }) {
+  if (regulations.length === 0) return null
+
+  return (
+    <View break>
+      <Text style={S.sectionTitle}>대회 규정 (협회 공통)</Text>
+      {regulations.map((reg) => (
+        <View key={reg.title}>
+          <Text style={S.regTitle}>{reg.title}</Text>
+          {reg.effectiveFrom && (
+            <Text style={S.regEffective}>시행 {formatRegulationDateShort(reg.effectiveFrom)}</Text>
+          )}
+          {reg.blocks.map((block, idx) => (
+            <RegulationBlock key={idx} block={block} />
+          ))}
+        </View>
+      ))}
     </View>
   )
 }
@@ -464,6 +560,9 @@ export function TournamentPdfDocument({ t }: { t: PdfTournament }) {
 
         {/* 부서별 참가 현황 */}
         <DivisionsSection divisions={t.divisions} />
+
+        {/* 협회 공통 규정 (별도 페이지) */}
+        <RegulationsSection regulations={t.regulations} />
 
         {/* 참가자 목록 (별도 페이지로 분리) */}
         <EntriesSection

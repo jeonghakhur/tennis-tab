@@ -7,6 +7,8 @@ import { decrypt } from '@/lib/crypto/encryption'
 import { TournamentPdfDocument } from '@/components/admin/TournamentPdf'
 import type { PdfDivision, PdfEntry, PdfTournament } from '@/components/admin/TournamentPdf'
 import type { PartnerData, TeamMember } from '@/lib/supabase/types'
+import { getTournamentRegulations } from '@/lib/regulations/queries'
+import { htmlToPdfBlocks } from '@/lib/regulations/html'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -32,6 +34,9 @@ export async function GET(_request: Request, context: RouteContext) {
   if (!canManageTournaments(profile?.role)) {
     return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 })
   }
+
+  // 협회 공통 규정 — 대회 조회와 병렬로 시작, PDF 조립 시점에 await
+  const regulationsPromise = getTournamentRegulations()
 
   // 대회 정보 + 부서 조회
   const { data: tournament, error: tournamentError } = await supabase
@@ -164,6 +169,13 @@ export async function GET(_request: Request, context: RouteContext) {
     }
   })
 
+  // 공통 규정 HTML → PDF 평면 블록
+  const regulations = (await regulationsPromise).map((r) => ({
+    title: r.title,
+    effectiveFrom: r.effective_from,
+    blocks: htmlToPdfBlocks(r.body_html),
+  }))
+
   // PDF 데이터 조립
   const pdfData: PdfTournament = {
     title: tournament.title,
@@ -183,6 +195,7 @@ export async function GET(_request: Request, context: RouteContext) {
     bankAccount: tournament.bank_account,
     divisions,
     entries: pdfEntries,
+    regulations,
   }
 
   // PDF 렌더링

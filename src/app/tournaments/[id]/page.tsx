@@ -17,6 +17,8 @@ import { TournamentRealtimeRefresher } from "@/components/tournaments/Tournament
 import { PaymentSuccessToast } from "@/components/tournaments/PaymentSuccessToast";
 import { KakaoShareButton } from "@/components/common/KakaoShareButton";
 import { canViewTournament, VISIBILITY_CONFIG } from "@/lib/tournaments/visibility";
+import { getTournamentRegulations } from "@/lib/regulations/queries";
+import { RegulationSections } from "@/components/regulations/RegulationSections";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -77,8 +79,8 @@ export default async function TournamentDetailPage({ params }: Props) {
   const { id } = await params;
   const supabase = await createClient();
 
-  // 사용자 + 대회 데이터 병렬 조회
-  const [{ data: { user } }, { data: tournament, error }] = await Promise.all([
+  // 사용자 + 대회 데이터 + 협회 공통 규정 병렬 조회
+  const [{ data: { user } }, { data: tournament, error }, commonRegulations] = await Promise.all([
     getUserWithTimeout(supabase, 3000),
     supabase
       .from("tournaments")
@@ -91,6 +93,7 @@ export default async function TournamentDetailPage({ params }: Props) {
       )
       .eq("id", id)
       .single(),
+    getTournamentRegulations(),
   ]);
 
   if (error || !tournament) {
@@ -733,7 +736,7 @@ export default async function TournamentDetailPage({ params }: Props) {
             )}
           </section>
 
-          {/* 상세 내용 */}
+          {/* 상세 내용 — 대회별 안내 사항·문의처 */}
           {tournament.description && (
             <section>
               <div
@@ -749,6 +752,34 @@ export default async function TournamentDetailPage({ params }: Props) {
                   dangerouslySetInnerHTML={{ __html: tournament.description }}
                 />
               </div>
+            </section>
+          )}
+
+          {/* 협회 공통 규정 — /regulations 와 같은 데이터 (경기 규정·등급 기준표·총회 의결 사항) */}
+          {commonRegulations.length > 0 && (
+            <section aria-labelledby="common-regulations-heading">
+              <h2
+                id="common-regulations-heading"
+                className="text-2xl font-bold mb-2 flex items-center gap-2"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <span
+                  className="w-1.5 h-8 rounded-full"
+                  style={{ backgroundColor: "var(--accent-color)" }}
+                />
+                대회 규정
+              </h2>
+              <p className="text-sm mb-6" style={{ color: "var(--text-muted)" }}>
+                마포구테니스협회 주최 대회에 공통 적용되는 규정입니다. 항목을 누르면 내용이 펼쳐집니다.{" "}
+                <Link
+                  href="/regulations"
+                  className="underline underline-offset-2 hover:opacity-80"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  전문·개정 이력 보기
+                </Link>
+              </p>
+              <RegulationSections sections={commonRegulations} variant="tournament" />
             </section>
           )}
         </div>

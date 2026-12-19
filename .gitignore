@@ -60,3 +60,6 @@ yarn.lock
 
 # codex cli (개인 설정 — 액세스 토큰 포함, 커밋 금지)
 .codex/
+
+# description 정리 스크립트 백업 (DB 원문 — 커밋 금지)
+/backup/description-cleanup/

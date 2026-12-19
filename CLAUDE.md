@@ -625,6 +625,15 @@ src/components/admin/BracketManager/
 - UI: BracketManager `PairingTab`(설정 → 페어 편성 → 조편성), EntriesManager "페어 대표/파트너" 배지. 집계는 B행 CONFIRMED 유지로 "명" 단위 불변, PDF 참가자 수만 B행 0명 처리
 - **새 엔트리 조회·집계 경로 추가 시**: 팀 단위가 필요하면 `paired_into_entry_id IS NULL` 필터, 인원 단위면 필터 없이 사용
 
+## 협회 공통 대회 운영 규정 (Regulations)
+마이그레이션: `66_regulations.sql` · 모듈: `src/lib/regulations/` — `html.ts`(순수 HTML 블록 분리·PDF 변환·description 정리), `queries.ts`(공개 읽기), `actions.ts`(ADMIN 이상 Server Action)
+
+- 테이블 `regulations`(key·title·body_html·effective_from·display_order·is_active·show_on_tournament) + `regulation_revisions`(의결일·의결 기구·내용). 시드 key: `MATCH_RULES`(경기 규정 1~7절), `RATING_TABLE`(개인 등급 기준표), `ASSEMBLY_DECISIONS`(2026-01-21 총회 의결 제3~7조)
+- 노출 경로 3곳이 같은 데이터를 본다: 공개 `/regulations`(전문 + 개정 이력 표), 대회 상세 `tournaments/[id]`("대회 규정" `<details>` 섹션, `show_on_tournament` 만), 요강 PDF(`htmlToPdfBlocks` 로 평면화해 별도 페이지)
+- **대회 description 에는 대회별 안내 사항·문의처만** 넣는다. 경기 규정·등급표를 다시 복사하지 말 것. 기존 데이터 정리는 `scripts/cleanup-tournament-descriptions.ts`(기본 dry-run, `--apply` 로 반영, `backup/description-cleanup/` 백업)
+- 본문 HTML 렌더링은 `RegulationSections`(`src/components/regulations/`) 사용 — `editor-content prose` 클래스로 description 과 같은 스타일
+- 순수 로직 변경 시 `npx vitest run src/lib/regulations src/components/regulations` (협회장기·구청장기 실데이터 픽스처 포함)
+
 ## 재정 관리 (Finance Ledger)
 설계: `docs/02-design/features/finance-ledger.design.md` · 마이그레이션: `60_finance_ledger.sql`
 

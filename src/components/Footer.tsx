@@ -30,6 +30,7 @@ export function Footer() {
             <Link href="/community" className="hover:text-(--text-primary) transition-colors">커뮤니티</Link>
             <Link href="/support" className="hover:text-(--text-primary) transition-colors">고객센터</Link>
             <Link href="/guide" className="hover:text-(--text-primary) transition-colors">이용 안내</Link>
+            <Link href="/regulations" className="hover:text-(--text-primary) transition-colors">대회 규정</Link>
             <Link href="/terms" className="hover:text-(--text-primary) transition-colors">이용약관</Link>
             <Link href="/privacy" className="hover:text-(--text-primary) transition-colors">개인정보처리방침</Link>
           </div>
