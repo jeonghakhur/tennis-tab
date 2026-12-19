@@ -692,7 +692,7 @@ export default function TournamentForm({ mode = 'create', initialData }: Tournam
                 <RichTextEditor
                     value={description}
                     onChange={setDescription}
-                    placeholder="대회 규정, 상품 등 상세 내용을 입력하세요."
+                    placeholder="대회 안내 사항·문의처 등 이 대회에만 해당하는 내용을 입력하세요. 공통 경기 규정·등급 기준표는 관리자 > 규정 관리에서 관리됩니다."
                 />
             </section>
 

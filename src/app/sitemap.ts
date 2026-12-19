@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/community`,   changeFrequency: 'daily',   priority: 0.7 },
     { url: `${BASE}/lessons`,     changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${BASE}/guide`,       changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${BASE}/regulations`, changeFrequency: 'monthly', priority: 0.6 },
   ]
 
   const supabase = createAdminClient()

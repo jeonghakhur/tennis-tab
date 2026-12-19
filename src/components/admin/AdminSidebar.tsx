@@ -16,6 +16,7 @@ import {
   UserSearch,
   BookOpen,
   Wallet,
+  ScrollText,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -87,6 +88,12 @@ const menuItems = [
     name: 'FAQ 관리',
     href: '/admin/faq',
     icon: HelpCircle,
+    roles: ['SUPER_ADMIN', 'ADMIN'] as UserRole[],
+  },
+  {
+    name: '규정 관리',
+    href: '/admin/regulations',
+    icon: ScrollText,
     roles: ['SUPER_ADMIN', 'ADMIN'] as UserRole[],
   },
 ]

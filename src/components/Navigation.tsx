@@ -17,6 +17,7 @@ const NAV_LINKS = [
   { href: '/awards', label: '명예의 전당' },
   { href: '/community', label: '커뮤니티' },
   { href: '/lessons', label: '레슨문의' },
+  { href: '/regulations', label: '규정' },
 ]
 
 export function Navigation() {
