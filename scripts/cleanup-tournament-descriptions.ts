@@ -160,22 +160,32 @@ async function main(): Promise<void> {
   }
 
   // 실제 반영 — 원문이 그대로일 때만 UPDATE
+  // description 전문을 .eq() 필터로 보내면 PostgREST 쿼리스트링 한도를 넘어 400 이 나므로,
+  // id 로 다시 읽어 JS 에서 비교한 뒤 id 조건만으로 UPDATE 한다
   let updated = 0
   let skipped = 0
   for (const entry of entries) {
-    const { data: updatedRows, error: updateError } = await supabase
+    const { data: current, error: readError } = await supabase
       .from('tournaments')
-      .update({ description: entry.after })
+      .select('description')
       .eq('id', entry.id)
-      .eq('description', entry.before)
-      .select('id')
-    if (updateError) {
-      process.stdout.write(`  ✗ ${entry.title}: ${updateError.message}\n`)
+      .single()
+    if (readError || !current) {
+      process.stdout.write(`  ✗ ${entry.title}: 재조회 실패 (${readError?.message ?? 'no row'})\n`)
       skipped += 1
       continue
     }
-    if (!updatedRows || updatedRows.length === 0) {
+    if (current.description !== entry.before) {
       process.stdout.write(`  ↷ ${entry.title}: 조회 후 description 이 바뀌어 건너뜀\n`)
+      skipped += 1
+      continue
+    }
+    const { error: updateError } = await supabase
+      .from('tournaments')
+      .update({ description: entry.after })
+      .eq('id', entry.id)
+    if (updateError) {
+      process.stdout.write(`  ✗ ${entry.title}: ${updateError.message}\n`)
       skipped += 1
       continue
     }
