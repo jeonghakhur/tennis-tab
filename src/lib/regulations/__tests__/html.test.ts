@@ -158,3 +158,60 @@ describe('stripCommonRegulations — 경계 케이스', () => {
     expect(result.html).toBe('<p>안내</p><p>후기</p>')
   })
 })
+
+describe('stripCommonRegulations — 시니어대회 (등급표 제목이 두 번 나오는 경우)', () => {
+  const SENIOR = fixture('senior-2026.html')
+
+  it('본문 없는 "개인 등급 기준표" 제목은 남기고, N점 대상자가 이어지는 진짜 등급표만 제거한다', () => {
+    const result = stripCommonRegulations(SENIOR)
+    expect(result.removedMatchRules).toBe(true)
+    expect(result.removedRatingTable).toBe(true)
+    const headings = splitTopLevelBlocks(result.html)
+      .filter((b) => /^h[1-6]$/.test(b.tag))
+      .map((b) => b.text)
+    // 부서별 참가 기준 위에 붙어 있던 제목(본문 없음)은 유지
+    expect(headings[0]).toMatch(/개인 등급 기준표/)
+    expect(headings).toContain('1. 마스터부 참가 기준')
+    expect(headings).toContain('5. 출전 자격')
+    // 경기 규정 1~7절과 "N점 대상자" 행은 모두 제거
+    expect(headings.some((h) => /^\d+\.\s*(선수 출전|예선|경기 방식|출전 지연|부정 선수|이의 제기|기타 규정)/.test(h))).toBe(false)
+    expect(result.html).not.toMatch(/점\s*대상자/)
+    expect(result.html).not.toMatch(/출전 불가 대상자/)
+  })
+})
+
+describe('stripCommonRegulations — 체육회장배 (제N조 조문 형식)', () => {
+  const SPORTS = fixture('sports-council-2026.html')
+
+  it('"제1조~제8조·①~④·부칙" 형식의 경기 규정 본문을 제목과 함께 제거하고 부서별 참가조건은 남긴다', () => {
+    const result = stripCommonRegulations(SPORTS)
+    expect(result.removedMatchRules).toBe(true)
+    const headings = splitTopLevelBlocks(result.html)
+      .filter((b) => /^h[1-6]$/.test(b.tag))
+      .map((b) => b.text)
+    expect(headings).toEqual([
+      '대회 안내 사항',
+      '대회문의',
+      '[부서별 참가조건 및 자격]',
+      '1. 마스터부 참가 기준',
+      '2. 챌린저부 참가 기준',
+      '참가 자격 조건 (아래 중 하나 이상 해당 시 가능)',
+      '3. 퓨처스부 참가 기준',
+      '참가 자격 조건',
+      '4. 여자부',
+      '5. 출전 자격',
+    ])
+    expect(result.removed.matchRules).toMatch(/제7조/)
+    expect(result.removed.matchRules).toMatch(/부칙/)
+  })
+})
+
+describe('stripCommonRegulations — 제목만 있고 본문이 없는 경우', () => {
+  it('"경기 규정" 제목 뒤에 규정 본문이 없으면 아무것도 제거하지 않는다', () => {
+    const html = '<h2>경기 규정 (공동 적용)</h2><p>추후 공지</p>'
+    const result = stripCommonRegulations(html)
+    expect(result.html).toBe(html)
+    expect(result.removedMatchRules).toBe(false)
+    expect(hasCommonRegulations(html)).toBe(false)
+  })
+})
