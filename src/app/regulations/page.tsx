@@ -6,7 +6,7 @@ import { RegulationSections, regulationAnchorId } from '@/components/regulations
 import { RegulationRevisionTable } from '@/components/regulations/RegulationRevisionTable'
 
 export const metadata: Metadata = {
-  title: '대회 운영 규정 | 마포구테니스협회',
+  title: '대회 운영 규정',
   description:
     '마포구테니스협회 주최·주관 대회에 공통 적용되는 경기 규정, 개인 등급 기준표, 협회비·참가비·출전 자격과 개정 이력',
 }
