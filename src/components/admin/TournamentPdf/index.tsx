@@ -242,6 +242,13 @@ const S = StyleSheet.create({
     marginTop: 6,
     marginBottom: 2,
   },
+  // h4 이하 소제목(예: 건강·안전 절의 ①~④) — 절 제목보다 한 단계 작게
+  regSubHeading: {
+    fontSize: 8.5,
+    fontWeight: 700,
+    marginTop: 4,
+    marginBottom: 1,
+  },
   regParagraph: {
     fontSize: 8.5,
     lineHeight: 1.5,
@@ -368,6 +375,8 @@ function DivisionsSection({ divisions }: { divisions: PdfDivision[] }) {
 // ────────────────────────────────────────────────────────────
 
 const LIST_INDENT = 10
+// 이 레벨 이상의 heading 은 절 내부 소제목으로 취급
+const SUB_HEADING_LEVEL = 4
 const BULLETS_BY_DEPTH = ['•', '-', '·']
 
 function bulletMarker(block: Extract<PdfBlock, { type: 'list-item' }>): string {
@@ -377,7 +386,8 @@ function bulletMarker(block: Extract<PdfBlock, { type: 'list-item' }>): string {
 
 function RegulationBlock({ block }: { block: PdfBlock }) {
   if (block.type === 'heading') {
-    return <Text style={S.regHeading}>{block.text}</Text>
+    const style = block.level >= SUB_HEADING_LEVEL ? S.regSubHeading : S.regHeading
+    return <Text style={style}>{block.text}</Text>
   }
   if (block.type === 'paragraph') {
     return <Text style={S.regParagraph}>{block.text}</Text>

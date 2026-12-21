@@ -628,7 +628,7 @@ src/components/admin/BracketManager/
 ## 협회 공통 대회 운영 규정 (Regulations)
 마이그레이션: `66_regulations.sql` · 모듈: `src/lib/regulations/` — `html.ts`(순수 HTML 블록 분리·PDF 변환·description 정리), `queries.ts`(공개 읽기), `actions.ts`(ADMIN 이상 Server Action)
 
-- 테이블 `regulations`(key·title·body_html·effective_from·display_order·is_active·show_on_tournament) + `regulation_revisions`(의결일·의결 기구·내용). 시드 key: `MATCH_RULES`(경기 규정 1~7절), `RATING_TABLE`(개인 등급 기준표), `ASSEMBLY_DECISIONS`(2026-01-21 총회 의결 제3~7조)
+- 테이블 `regulations`(key·title·body_html·effective_from·display_order·is_active·show_on_tournament) + `regulation_revisions`(의결일·의결 기구·내용). 시드 key: `MATCH_RULES`(경기 규정 1~8절, 7절 참가자 건강·안전은 2026-12-21 DB 에서 직접 추가 — 시드에는 없음), `RATING_TABLE`(개인 등급 기준표), `ASSEMBLY_DECISIONS`(2026-01-21 총회 의결 제3~7조)
 - 노출 경로 3곳이 같은 데이터를 본다: 공개 `/regulations`(전문 + 개정 이력 표), 대회 상세 `tournaments/[id]`("대회 규정" `<details>` 섹션, `show_on_tournament` 만), 요강 PDF(`htmlToPdfBlocks` 로 평면화해 별도 페이지)
 - **대회 description 에는 대회별 안내 사항·문의처만** 넣는다. 경기 규정·등급표를 다시 복사하지 말 것. 기존 데이터 정리는 `scripts/cleanup-tournament-descriptions.ts`(기본 dry-run, `--apply` 로 반영, `backup/description-cleanup/` 백업)
 - 본문 HTML 렌더링은 `RegulationSections`(`src/components/regulations/`) 사용 — `editor-content prose` 클래스로 description 과 같은 스타일
